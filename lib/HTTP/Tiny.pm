@@ -41,7 +41,9 @@ This constructor returns a new HTTP::Tiny object.  Valid attributes include:
   C<$ENV{no_proxy}> —)
 * C<timeout> — Request timeout in seconds (default is 60) If a socket open,
   read or write takes longer than the timeout, the request response status code
-  will be 599.
+  will be 599.  Additionally, each request enforces an overall deadline equal to
+  the timeout, so the total time for a single request (including all reads and
+  writes) cannot exceed this value.
 * C<verify_SSL> — A boolean that indicates whether to validate the TLS/SSL
   certificate of an C<https> — connection (default is true). Changed from false
   to true in version 0.083.
@@ -675,6 +677,8 @@ sub _request {
     }
     $handle ||= $self->_open_handle( $request, $scheme, $host, $port, $peer );
 
+    $handle->{request_deadline} = time + $self->{timeout};
+
     $self->_prepare_headers_and_cb($request, $args, $url, $auth);
     $handle->write_request($request);
 
@@ -704,6 +708,7 @@ sub _request {
         && ($response->{headers}{connection} || '') ne 'close'
     ) {
         $handle->_update_last_used();
+        delete $handle->{request_deadline};
         $self->{handle} = $handle;
     }
     else {
@@ -1594,6 +1599,18 @@ sub _do_timeout {
     my ($self, $type, $timeout) = @_;
     $timeout = $self->{timeout}
         unless defined $timeout && $timeout >= 0;
+
+    # If a request deadline is set, cap the timeout so the total request
+    # time cannot exceed the configured timeout, even if individual
+    # select() calls succeed (e.g. slow-drip or SSL buffering scenarios).
+    if ( $self->{request_deadline} ) {
+        my $remaining = $self->{request_deadline} - time;
+        if ( $remaining <= 0 ) {
+            $! = 0;
+            return 0;
+        }
+        $timeout = $remaining if $remaining < $timeout;
+    }
 
     my $fd = fileno $self->{fh};
     defined $fd && $fd >= 0

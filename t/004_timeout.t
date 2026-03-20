@@ -3,8 +3,9 @@
 use strict;
 use warnings;
 
-use Test::More tests => 5;
+use Test::More tests => 7;
 use HTTP::Tiny;
+use IO::Socket::INET;
 
 # Just make sure timeout is handled correctly as a constructor param,
 # and that it works as expected as an "attribute".
@@ -36,3 +37,35 @@ my $default = 60;
     $ua->timeout(15);
     is $ua->timeout, 15, 'timeout works as expected as a r/w attribute';
 }
+
+# Test that request_deadline is set on the handle and caps _do_timeout
+{
+    my $handle = bless {
+        timeout => 60,
+        request_deadline => time - 1, # deadline already passed
+        fh => IO::Socket::INET->new(
+            Listen => 1,
+            LocalAddr => '127.0.0.1',
+            Proto => 'tcp',
+        ),
+    }, 'HTTP::Tiny::Handle';
+
+    my $result = $handle->can_read(60);
+    is $result, 0, 'can_read returns 0 when request deadline has passed';
+}
+
+{
+    my $handle = bless {
+        timeout => 60,
+        request_deadline => time - 1, # deadline already passed
+        fh => IO::Socket::INET->new(
+            Listen => 1,
+            LocalAddr => '127.0.0.1',
+            Proto => 'tcp',
+        ),
+    }, 'HTTP::Tiny::Handle';
+
+    my $result = $handle->can_write(60);
+    is $result, 0, 'can_write returns 0 when request deadline has passed';
+}
+
