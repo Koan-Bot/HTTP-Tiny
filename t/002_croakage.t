@@ -65,5 +65,36 @@ like(
     "Error for undef key in form"
 );
 
+# Test warning on unknown constructor options
+{
+    my @warnings;
+    local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+    HTTP::Tiny->new( headers => { 'X-Foo' => 'bar' } );
+    is(scalar @warnings, 1, "Warning issued for unknown 'headers' option");
+    like($warnings[0], qr/Unsupported option.*headers/,
+        "Warning message mentions 'headers'");
+}
+
+{
+    my @warnings;
+    local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+    HTTP::Tiny->new( headers => {}, frobnicate => 1 );
+    is(scalar @warnings, 1, "Single warning for multiple unknown options");
+    like($warnings[0], qr/frobnicate/,
+        "Warning mentions 'frobnicate'");
+    like($warnings[0], qr/headers/,
+        "Warning mentions 'headers'");
+}
+
+{
+    my @warnings;
+    local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+    HTTP::Tiny->new( default_headers => { 'X-Foo' => 'bar' } );
+    is(scalar @warnings, 0, "No warning for valid 'default_headers' option");
+}
+
 done_testing;
 

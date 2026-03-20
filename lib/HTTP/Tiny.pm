@@ -152,6 +152,8 @@ sub new {
 
     $self->_set_proxies;
 
+    _warn_unknown_options(\%args);
+
     return $self;
 }
 
@@ -160,6 +162,23 @@ sub _verify_SSL_default {
     # Check if insecure default certificate verification behaviour has been
     # changed by the user by setting PERL_HTTP_TINY_SSL_INSECURE_BY_DEFAULT=1
     return (($ENV{PERL_HTTP_TINY_SSL_INSECURE_BY_DEFAULT} || '') eq '1') ? 0 : 1;
+}
+
+my %_valid_options;
+BEGIN {
+    %_valid_options = map {; $_ => 1 }
+        @attributes,
+        qw(agent timeout keep_alive_timeout verify_ssl);
+}
+
+sub _warn_unknown_options {
+    my ($args) = @_;
+    my @unknown = sort grep { !$_valid_options{$_} } keys %$args;
+    if (@unknown) {
+        require Carp;
+        Carp::carp("Unsupported option(s) passed to HTTP::Tiny->new: "
+            . join(", ", @unknown));
+    }
 }
 
 sub _set_proxies {
